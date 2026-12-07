@@ -8,9 +8,41 @@
 #include <stdio.h>
 #include <iostream>
 
+
+double toMilliseconds(FILETIME time)
+{
+    ULARGE_INTEGER ticks{};
+    ticks.LowPart = time.dwLowDateTime;
+    ticks.HighPart = time.dwHighDateTime;
+    return ticks.QuadPart / 10000.0;
+}
+
+//void doesnt return a value to its caller (obvious but i forgot bleh)
+void getUsage(DWORD th32ThreadID){
+    //files with the times/usages of the thread
+    FILETIME Creation{}, Exit{}, KernelT{}, UserT{};
+
+    //opens the thread and saves the HANDLE in thread variable
+    HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, th32ThreadID);
+    if (thread == nullptr)
+        return;
+
+    BOOL success = GetThreadTimes(thread, &Creation, &Exit, &KernelT, &UserT);
+    if (!success) {
+        std::printf("GetThreadTimes failed (error %lu)\n", GetLastError());
+    } else {
+    std::printf("Thread %lu: kernel %.3f ms, user %.3f ms\n",
+                th32ThreadID, toMilliseconds(KernelT), toMilliseconds(UserT));
+    }
+
+    CloseHandle(thread);
+}
+
+
 int main()
 {
     //initia variables change later
+    //DWORD --> double word (32-bit unesigned integer)
     DWORD pid{};
     THREADENTRY32 entry{};
     std::printf("Enter a process ID: ");
@@ -62,14 +94,18 @@ int main()
         }
         if (entry.th32OwnerProcessID == pid) {
             std::printf("Thread ID: %lu\n", entry.th32ThreadID);
+            getUsage(entry.th32ThreadID);
             ++count;
         }
-        //goes to the next thread inside the snapshot
         success = Thread32Next(snapshot, &entry);
         if (!success)
             error = GetLastError();
-        if (previewCount == 1)
-            std::printf("success is value %d\n", success);
+        //goes to the next thread inside the snapshot
+        //success = Thread32Next(snapshot, &entry);
+        //if (!success)
+        //    error = GetLastError();
+        //if (previewCount == 1)
+        //    std::printf("success is value %d\n", success);
     }
 
     CloseHandle(snapshot);
@@ -92,5 +128,7 @@ int main()
 
     std::printf("Read access granted for PID %lu\n", pid);
     CloseHandle(process);
+
+
     return 0;
 }
